@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utah County Population Density by Census Block</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { background: #002e5d; color: #fff; padding: 10px 16px; }
+  header h1 { margin: 0; font-size: 1.15rem; }
+  header p { margin: 2px 0 0; font-size: 0.85rem; opacity: 0.85; }
+  #map { flex: 1; min-height: 0; }
+  footer { background: #f2f2f2; color: #333; padding: 6px 16px; font-size: 0.8rem; border-top: 1px solid #ccc; }
+  .legend { background: rgba(255,255,255,0.92); padding: 8px 10px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.35); line-height: 1.35; font-size: 12px; color: #222; }
+  .legend h4 { margin: 0 0 4px; font-size: 12px; }
+  .legend i { display: inline-block; width: 16px; height: 12px; margin-right: 6px; vertical-align: middle; opacity: 0.85; border: 1px solid #888; }
+  .popup-table { border-collapse: collapse; font-size: 12px; }
+  .popup-table td { padding: 1px 8px 1px 0; }
+  .popup-table td:first-child { color: #555; }
+  .popup-title { font-weight: 600; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Utah County Population Density by Census Block</h1>
+  <p>Map by Gehrig Lahti &middot; CCE 114 Web Mapping with AI</p>
+</header>
+
+<div id="map"></div>
+
+<footer>
+  Data: U.S. Census Bureau, 2020 Census blocks (Utah County), exported from QGIS. Basemap &copy; OpenStreetMap contributors &copy; CARTO.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  // Density is people per square mile (PP_TOTAL / land area in sq mi).
+  const BREAKS = [
+    { min: 25000, color: '#67000d' },
+    { min: 15000, color: '#cb181d' },
+    { min: 10000, color: '#fb6a4a' },
+    { min: 7500,  color: '#fcae91' },
+    { min: 5000,  color: '#fee5d9' },
+    { min: 0,     color: '#f7f7f7' }
+  ];
+
+  function colorFor(d) {
+    d = d || 0;
+    for (const b of BREAKS) if (d >= b.min) return b.color;
+    return BREAKS[BREAKS.length - 1].color;
+  }
+
+  function fmt(v) {
+    return (v === null || v === undefined) ? 'n/a' : Number(v).toLocaleString();
+  }
+
+  const map = L.map('map').setView([40.25, -111.7], 10);
+
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  });
+  const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 20,
+    subdomains: 'abcd',
+    attribution: '&copy; OpenStreetMap contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  });
+  carto.addTo(map);
+
+  function style(feature) {
+    return {
+      fillColor: colorFor(feature.properties.Density),
+      fillOpacity: 0.7,
+      color: '#555',
+      weight: 0.4
+    };
+  }
+
+  function onEachFeature(feature, layer) {
+    const p = feature.properties;
+    layer.bindPopup(
+      '<div class="popup-title">' + p.NAME20 + '</div>' +
+      '<table class="popup-table">' +
+      '<tr><td>Total population</td><td>' + fmt(p.PP_TOTAL) + '</td></tr>' +
+      '<tr><td>Density (people/sq mi)</td><td>' + fmt(Math.round(p.Density)) + '</td></tr>' +
+      '<tr><td>Population 18+</td><td>' + fmt(p.PP_AGGTE18) + '</td></tr>' +
+      '<tr><td>Housing units</td><td>' + fmt(p.HU_TOTAL) + '</td></tr>' +
+      '<tr><td>Occupied / vacant</td><td>' + fmt(p.HU_OCC) + ' / ' + fmt(p.HU_VAC) + '</td></tr>' +
+      '<tr><td>Block ID (GEOID20)</td><td>' + p.GEOID20 + '</td></tr>' +
+      '</table>'
+    );
+    layer.on({
+      mouseover: e => { e.target.setStyle({ weight: 2, color: '#000' }); e.target.bringToFront(); },
+      mouseout:  e => { blocks.resetStyle(e.target); }
+    });
+  }
+
+  let blocks;
+  fetch('data.geojson')
+    .then(r => {
+      if (!r.ok) throw new Error('Could not load data.geojson (HTTP ' + r.status + ')');
+      return r.json();
+    })
+    .then(data => {
+      blocks = L.geoJSON(data, { style: style, onEachFeature: onEachFeature }).addTo(map);
+      map.fitBounds(blocks.getBounds());
+      L.control.layers(
+        { 'Carto Light': carto, 'OpenStreetMap': osm },
+        { 'Population density (blocks)': blocks },
+        { collapsed: false }
+      ).addTo(map);
+    })
+    .catch(err => {
+      console.error(err);
+      alert('Map data failed to load. If you opened this file directly from disk, run "python3 -m http.server 8000" in this folder and open http://localhost:8000');
+    });
+
+  const legend = L.control({ position: 'bottomright' });
+  legend.onAdd = function () {
+    const div = L.DomUtil.create('div', 'legend');
+    let html = '<h4>People per sq mi</h4>';
+    BREAKS.forEach((b, i) => {
+      const upper = i === 0 ? '+' : '&ndash;' + BREAKS[i - 1].min.toLocaleString();
+      html += '<i style="background:' + b.color + '"></i>' + b.min.toLocaleString() + upper + '<br>';
+    });
+    div.innerHTML = html;
+    return div;
+  };
+  legend.addTo(map);
+</script>
+</body>
+</html>
