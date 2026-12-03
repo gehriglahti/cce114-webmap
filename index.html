@@ -32,7 +32,7 @@
 <div id="map"></div>
 
 <footer>
-  Data: U.S. Census Bureau, 2020 Census blocks (Utah County), exported from QGIS. Basemap &copy; OpenStreetMap contributors &copy; CARTO.
+  Data: U.S. Census Bureau, 2020 Census blocks (Utah County), exported from QGIS. Basemap &copy; OpenStreetMap contributors.
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -68,7 +68,7 @@
     subdomains: 'abcd',
     attribution: '&copy; OpenStreetMap contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
   });
-  carto.addTo(map);
+  osm.addTo(map);
 
   function style(feature) {
     return {
@@ -108,7 +108,7 @@
       blocks = L.geoJSON(data, { style: style, onEachFeature: onEachFeature }).addTo(map);
       map.fitBounds(blocks.getBounds());
       L.control.layers(
-        { 'Carto Light': carto, 'OpenStreetMap': osm },
+        { 'OpenStreetMap': osm, 'Carto Light': carto },
         { 'Population density (blocks)': blocks },
         { collapsed: false }
       ).addTo(map);
